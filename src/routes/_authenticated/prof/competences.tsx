@@ -834,6 +834,9 @@ function QuickCompetencies() {
                             key={`${soloId ?? "group"}-${competency.id}`}
                             competencyId={competency.id}
                             studentIds={selected}
+                            people={(students.data ?? [])
+                              .filter((s) => selected.includes(s.id))
+                              .map((s) => ({ id: s.id, name: `${s.first_name} ${s.last_name}` }))}
                             current={
                               soloId
                                 ? ((objectives.data ?? []).find(
@@ -973,10 +976,12 @@ function QuickCompetencies() {
 function ObjectiveEditor({
   competencyId,
   studentIds,
+  people,
   current,
 }: {
   competencyId: string;
   studentIds: string[];
+  people: { id: string; name: string }[];
   current: { achieved: number; target: number } | null;
 }) {
   const queryClient = useQueryClient();
@@ -985,14 +990,29 @@ function ObjectiveEditor({
   const [achieved, setAchieved] = useState(current ? String(current.achieved) : "");
   const [target, setTarget] = useState(current ? String(current.target) : "");
   const [busy, setBusy] = useState(false);
+  const [perPerson, setPerPerson] = useState(false);
+  const [each, setEach] = useState<Record<string, string>>({});
   const a = Number(achieved);
   const t = Number(target);
-  const valid = achieved !== "" && target !== "" && t >= 1 && a >= 0 && a <= t;
+  const multi = people.length > 1;
+  const eachOk = people.every((p) => {
+    const v = each[p.id] ?? "";
+    return v === "" || (Number(v) >= 0 && Number(v) <= t && Number.isInteger(Number(v)));
+  }) && people.some((p) => (each[p.id] ?? "") !== "");
+  const valid = multi && perPerson
+    ? target !== "" && t >= 1 && eachOk
+    : achieved !== "" && target !== "" && t >= 1 && a >= 0 && a <= t;
 
   async function run(action: "save" | "clear") {
     setBusy(true);
     try {
-      if (action === "save") {
+      if (action === "save" && multi && perPerson) {
+        const filled = people.filter((p) => (each[p.id] ?? "") !== "");
+        for (const p of filled) {
+          await save({ data: { studentIds: [p.id], competencyId, achieved: Number(each[p.id]), target: t } });
+        }
+        toast.success(`Balises enregistrées pour ${filled.length} élève${filled.length > 1 ? "s" : ""}`);
+      } else if (action === "save") {
         await save({ data: { studentIds, competencyId, achieved: a, target: t } });
         toast.success(`Objectif ${a}/${t} enregistré`);
       } else {
@@ -1015,6 +1035,18 @@ function ObjectiveEditor({
     <div className="w-full space-y-2 border-t border-border pt-3">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs font-semibold">🎯 Objectif quantifié</span>
+        {multi && (
+          <select
+            value={perPerson ? "each" : "all"}
+            onChange={(e) => setPerPerson(e.target.value === "each")}
+            aria-label="Mode de saisie des balises"
+            className="rounded-xl border border-border bg-surface px-2 py-2 text-xs outline-none focus:border-primary"
+          >
+            <option value="all">Même nombre pour tous</option>
+            <option value="each">Nombre par élève</option>
+          </select>
+        )}
+        {!(multi && perPerson) && (
         <input
           type="number"
           min={0}
@@ -1025,7 +1057,8 @@ function ObjectiveEditor({
           placeholder="x"
           className={input}
         />
-        <span className="text-sm font-bold">/</span>
+        )}
+        <span className="text-sm font-bold">{multi && perPerson ? "Sur" : "/"}</span>
         <input
           type="number"
           min={1}
@@ -1056,8 +1089,31 @@ function ObjectiveEditor({
           </button>
         )}
       </div>
-      {valid && <ObjectiveBar achieved={a} target={t} />}
-      {!valid && achieved !== "" && target !== "" && (
+      {multi && perPerson && (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {people.map((p) => (
+            <li key={p.id} className="flex items-center justify-between gap-2 rounded-xl border border-border px-3 py-1.5">
+              <span className="truncate text-sm">{p.name}</span>
+              <span className="flex items-center gap-1">
+                <input
+                  type="number"
+                  min={0}
+                  max={t || undefined}
+                  inputMode="numeric"
+                  value={each[p.id] ?? ""}
+                  onChange={(e) => setEach((cur) => ({ ...cur, [p.id]: e.target.value }))}
+                  aria-label={`Balises trouvées — ${p.name}`}
+                  placeholder="x"
+                  className={input}
+                />
+                <span className="text-xs text-muted-foreground">/ {target || "y"}</span>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {valid && !(multi && perPerson) && <ObjectiveBar achieved={a} target={t} />}
+      {!valid && target !== "" && (perPerson ? people.some((p) => (each[p.id] ?? "") !== "") : achieved !== "") && (
         <p className="text-xs text-destructive">Le réalisé doit être entre 0 et l'objectif.</p>
       )}
     </div>

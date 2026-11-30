@@ -1,6 +1,6 @@
 # Roadmap
 
-- [ ] Faire correspondre automatiquement les barèmes des compétences aux budgets AFL et au volet sélectionné ; vérifier les changements 8/4 et la conservation des notes existantes.
+- [x] Faire correspondre automatiquement les barèmes des compétences aux budgets AFL et au volet sélectionné ; vérifier les changements 8/4 et la conservation des notes existantes.
 
 - [x] Configurer les points par AFL dans les activités et par compétence ; barèmes et note décimale enregistrés et relus dans Résultats, contrôlés sur mobile.
 

@@ -22,6 +22,7 @@ import {
   clearStudentUltimateTeam,
   listUltimateTeams,
   listStudentObjectives,
+  listActivityObjectives,
   setStudentObjective,
   clearStudentObjective,
 } from "@/lib/competencies.functions";
@@ -93,7 +94,7 @@ function QuickCompetencies() {
   const [selected, setSelected] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<"last" | "first">("last");
   const [activityId, setActivityId] = useState<string>("");
-  const [attribMode, setAttribMode] = useState<"eleve" | "groupe">("eleve");
+  const [attribMode, setAttribMode] = useState<"eleve" | "groupe" | "balises">("eleve");
 
   const students = useQuery({ queryKey: ["teacher-students"], queryFn: () => fetchStudents() });
   const activities = useQuery({ queryKey: ["activities"], queryFn: () => fetchActivities() });
@@ -172,6 +173,16 @@ function QuickCompetencies() {
   const isOrientation = isOrientationActivity(activity?.name);
 
   const fetchObjectives = useServerFn(listStudentObjectives);
+  const fetchActivityObjectives = useServerFn(listActivityObjectives);
+  const orientationActivities = activityList.filter((a) => isOrientationActivity(a.name));
+  const [recapActivityId, setRecapActivityId] = useState("");
+  const recapActivity =
+    orientationActivities.find((a) => a.id === recapActivityId) ?? orientationActivities[0] ?? null;
+  const recap = useQuery({
+    queryKey: ["student-objectives", "recap", recapActivity?.id],
+    queryFn: () => fetchActivityObjectives({ data: { activityId: recapActivity!.id } }),
+    enabled: attribMode === "balises" && Boolean(recapActivity),
+  });
   const objectives = useQuery({
     queryKey: ["student-objectives", soloId],
     queryFn: () => fetchObjectives({ data: { studentId: soloId! } }),
@@ -368,6 +379,7 @@ function QuickCompetencies() {
             [
               { code: "eleve", label: "👤 Par élève" },
               { code: "groupe", label: "👥 En groupe" },
+              { code: "balises", label: "🎯 Récap balises" },
             ] as const
           ).map((item) => (
             <button
@@ -392,6 +404,90 @@ function QuickCompetencies() {
         </div>
       </header>
 
+      {attribMode === "balises" ? (
+        <section className="space-y-4 rounded-3xl border border-border bg-surface p-5">
+          <div className="flex flex-wrap items-end gap-4">
+            <label className="space-y-1.5">
+              <span className="mono-label text-muted-foreground">Classe</span>
+              <select
+                value={classId}
+                onChange={(event) => setClassId(event.target.value)}
+                className="rounded-xl border border-border bg-background px-3 py-2.5 text-sm outline-none focus:border-primary"
+              >
+                <option value="">Toutes mes classes</option>
+                {(classes.data ?? []).map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.name} · {row.school_year}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {orientationActivities.length > 1 && (
+              <div className="flex flex-wrap gap-2">
+                {orientationActivities.map((a) => (
+                  <button
+                    key={a.id}
+                    type="button"
+                    aria-pressed={recapActivity?.id === a.id}
+                    onClick={() => setRecapActivityId(a.id)}
+                    className={`rounded-full px-3 py-1.5 text-xs font-semibold ${
+                      recapActivity?.id === a.id
+                        ? "bg-primary text-primary-foreground"
+                        : "border border-border text-muted-foreground hover:bg-accent"
+                    }`}
+                  >
+                    {a.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          {!recapActivity ? (
+            <p className="text-sm text-muted-foreground">
+              Aucune course d'orientation programmée pour cette classe.
+            </p>
+          ) : (() => {
+            const comps = recapActivity.competencies.filter((c) => c.afl === "AFL2");
+            const rows = recap.data ?? [];
+            if (comps.length === 0)
+              return <p className="text-sm text-muted-foreground">Aucune compétence AFL2 dans cette activité.</p>;
+            return (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[520px] text-sm">
+                  <thead>
+                    <tr className="border-b border-border text-left">
+                      <th className="py-2 pr-4 font-semibold">Élève</th>
+                      {comps.map((c) => (
+                        <th key={c.id} className="px-3 py-2 text-xs font-semibold">{c.label}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.map((s) => (
+                      <tr key={s.id} className="border-b border-border/50">
+                        <td className="py-2.5 pr-4 font-medium">{displayName(s)}</td>
+                        {comps.map((c) => {
+                          const o = rows.find((r) => r.student_id === s.id && r.competency_id === c.id);
+                          return (
+                            <td key={c.id} className="px-3 py-2.5">
+                              {o ? (
+                                <div className="min-w-[140px]"><ObjectiveBar achieved={o.achieved} target={o.target} /></div>
+                              ) : (
+                                <span className="text-muted-foreground">—</span>
+                              )}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {recap.isPending && <p className="pt-2 text-xs text-muted-foreground">Chargement…</p>}
+              </div>
+            );
+          })()}
+        </section>
+      ) : (
       <div className="grid items-stretch gap-6 lg:grid-cols-[320px_1fr]">
         <section className="flex flex-col space-y-3 rounded-3xl border border-border bg-surface p-4">
 

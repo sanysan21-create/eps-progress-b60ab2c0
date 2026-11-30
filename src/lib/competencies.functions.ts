@@ -827,6 +827,29 @@ export const listStudentObjectives = createServerFn({ method: "GET" })
   });
 
 /** Enregistre un objectif quantifié x/y pour un ou plusieurs élèves. */
+/** Récap des objectifs quantifiés (balises) de tous les élèves pour une activité. */
+export const listActivityObjectives = createServerFn({ method: "GET" })
+  .middleware([requireTeacher])
+  .inputValidator((input: { activityId: string }) =>
+    z.object({ activityId: z.string().uuid() }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const rows = await context.sql<
+      { student_id: string; competency_id: string; achieved: number; target: number }[]
+    >`
+      select o.student_id, o.competency_id, o.achieved, o.target
+      from student_competency_objectives o
+      join competencies c on c.id = o.competency_id
+      where o.teacher_id = ${context.userId} and c.activity_id = ${data.activityId}
+    `;
+    return rows.map((row) => ({
+      student_id: row.student_id,
+      competency_id: row.competency_id,
+      achieved: Number(row.achieved),
+      target: Number(row.target),
+    }));
+  });
+
 export const setStudentObjective = createServerFn({ method: "POST" })
   .middleware([requireTeacher])
   .inputValidator(
